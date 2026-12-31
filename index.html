@@ -1,6 +1,6 @@
-<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Stickman Blade</title>
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Stickman Blade - Dungeon Platformer</title>
 <style>
-  body{margin:0;overflow:hidden;background:#120a1c;touch-action:none;user-select:none;font-family:sans-serif}
+  body{margin:0;overflow:hidden;background:#09050e;touch-action:none;user-select:none;font-family:sans-serif}
   canvas{display:block}
   .hud-top{position:fixed;top:8px;left:10px;display:flex;flex-direction:column;gap:4px;z-index:5;pointer-events:none}
   .hp-bar-container{display:flex;align-items:center;gap:6px;background:#00000088;padding:3px 8px;border-radius:16px;border:1px solid #ffb13b33}
@@ -100,7 +100,7 @@
   </div>
 </div>
 
-<!-- OPTION TERPADU COMPACT LANDSCAPE -->
+<!-- OPTION TERPADU -->
 <div class="overlay" id="menu-opt">
   <h2 id="opt-title">⚙️ OPTION</h2>
   <div class="sub" id="opt-sub"></div>
@@ -158,8 +158,18 @@ const coinText=document.getElementById('coin-t'),scoreText=document.getElementBy
 const mStart=document.getElementById('menu-start'),mSkin=document.getElementById('menu-skin'),mOpt=document.getElementById('menu-opt'),mOver=document.getElementById('menu-over'),mWin=document.getElementById('menu-win');
 const hudTop=document.getElementById('hud-top'),hudRight=document.getElementById('hud-right'),ctrlBtns=document.querySelectorAll('button.ctrl');
 const bossAlert=document.getElementById('boss-alert'),toastEl=document.getElementById('toast');
-let W,H,G;
-const size=()=>{W=c.width=innerWidth;H=c.height=innerHeight;G=H-82};onresize=size;size();
+
+let W,H;
+const size=()=>{W=c.width=innerWidth;H=c.height=innerHeight;};onresize=size;size();
+
+// === DIMENSI MAP DUNGEON (DEAD CELLS) ===
+const MAP_W = 3200;
+const MAP_H = 960;
+let camX=0, camY=300;
+
+// === BACKGROUND MAP IMAGE ===
+const mapBg = new Image();
+mapBg.src = 'STajjcAD0qC47NIq.jpg';
 
 // === CUSTOM PNG KARAKTER ===
 const CHAR_PNG={mc:new Image(),normal:new Image(),ninja:new Image(),tank:new Image(),boss:new Image()};
@@ -168,6 +178,48 @@ for(const[k,src]of Object.entries({mc:'mc.png',normal:'enemy_normal.png',ninja:'
   CHAR_PNG[k].onload=()=>{CHAR_READY[k]=true};
   CHAR_PNG[k].src=src;
 }
+
+// === PLATFORMS & LADDERS (DEAD CELLS DUNGEON) ===
+const platforms = [
+  // Lantai Utama / Dasar
+  {x: 0, y: 840, w: 850, h: 120, type: 'solid'},
+  {x: 850, y: 840, w: 420, h: 120, type: 'solid'},
+  {x: 1700, y: 840, w: 600, h: 120, type: 'solid'},
+  {x: 2300, y: 840, w: 900, h: 120, type: 'solid'}, // Pintu Keluar
+  
+  // Platform Bertingkat - Sisi Kiri (Awal Gua)
+  {x: 0, y: 640, w: 420, h: 25, type: 'one-way'},
+  {x: 480, y: 640, w: 320, h: 25, type: 'one-way'},
+  {x: 100, y: 440, w: 400, h: 25, type: 'one-way'},
+  {x: 550, y: 440, w: 250, h: 25, type: 'one-way'},
+  {x: 0, y: 260, w: 320, h: 25, type: 'one-way'},
+  {x: 360, y: 260, w: 450, h: 25, type: 'one-way'},
+
+  // Jembatan Tengah & Area Scaffolding
+  {x: 880, y: 520, w: 380, h: 20, type: 'one-way'},
+  {x: 1300, y: 580, w: 360, h: 25, type: 'one-way'},
+  {x: 1200, y: 380, w: 340, h: 25, type: 'one-way'},
+  
+  // Arena Pertarungan Utama / Boss Area (Tengah-Kanan)
+  {x: 1700, y: 520, w: 580, h: 30, type: 'solid'},
+  {x: 1820, y: 320, w: 340, h: 25, type: 'one-way'},
+  
+  // Sisi Kanan Menuju Pintu Keluar
+  {x: 2400, y: 620, w: 400, h: 25, type: 'one-way'},
+  {x: 2450, y: 420, w: 350, h: 25, type: 'one-way'},
+];
+
+const ladders = [
+  {x: 440, y: 440, w: 35, h: 200},
+  {x: 740, y: 260, w: 35, h: 180},
+  {x: 1260, y: 380, w: 35, h: 140},
+  {x: 1670, y: 520, w: 35, h: 320},
+  {x: 2240, y: 520, w: 35, h: 320},
+];
+
+const spikes = [
+  {x: 1270, y: 835, w: 430, h: 40} // Lubang Duri di jurang tengah
+];
 
 // === SKIN ===
 const SKINS=[
@@ -215,16 +267,17 @@ function updateStartMenu(){
   document.getElementById('best-menu').textContent=`Rekor Terbaik: ${best}`;
   document.getElementById('btn-cont').style.display=hasSave()?'block':'none';
 }
-function initScarf(){SCARF=[];for(let i=0;i<6;i++)SCARF.push({x:W/2,y:G-55})}
+function initScarf(){SCARF=[];for(let i=0;i<6;i++)SCARF.push({x:P.x,y:P.y-25})}
 
 function reset(loadData=null){
   if(loadData){
-    P={x:W/2,y:G,vy:0,f:1,hp:loadData.hp,max:loadData.max,dmg:loadData.dmg,atk:0,dash:0,sk:0,inv:0,n:0};
+    P={x:loadData.x||120,y:loadData.y||760,vx:0,vy:0,f:1,hp:loadData.hp,max:loadData.max,dmg:loadData.dmg,atk:0,dash:0,sk:0,inv:0,n:0,climbing:false,w:28,h:54};
     level=loadData.level||1;wave=loadData.wave-1;score=loadData.score;coins=loadData.coins;skCd=loadData.skCd;skinId=loadData.skinId||skinId;
   } else {
-    P={x:W/2,y:G,vy:0,f:1,hp:100,max:100,dmg:24,atk:0,dash:0,sk:0,inv:0,n:0};
+    P={x:120,y:760,vx:0,vy:0,f:1,hp:100,max:100,dmg:24,atk:0,dash:0,sk:0,inv:0,n:0,climbing:false,w:28,h:54};
     level=1;wave=0;score=0;coins=0;skCd=6;
   }
+  camX=P.x-W/2;camY=P.y-H/2;
   E=[];FX=[];GHOST=[];DMG=[];PROJ=[];COINS=[];combo=0;ct=0;over=false;paused=false;inGame=true;waveClearPending=false;hitstop=0;stepTimer=0;
   initScarf();mStart.style.display='none';mOver.style.display='none';mWin.style.display='none';mOpt.style.display='none';mSkin.style.display='none';
   setHUD(true);next();updateUI();syncBgm();
@@ -232,7 +285,7 @@ function reset(loadData=null){
 
 function saveLocal(){
   if(!inGame)return toast('Mulai game dulu untuk save');
-  const data={level,wave,score,coins,hp:Math.max(1,Math.round(P.hp)),max:P.max,dmg:P.dmg,skCd,skinId};
+  const data={level,wave,score,coins,hp:Math.max(1,Math.round(P.hp)),max:P.max,dmg:P.dmg,skCd,skinId,x:P.x,y:P.y};
   try{localStorage.setItem('sb_save',JSON.stringify(data));toast('Progress tersimpan!')}catch(e){toast('Gagal menyimpan')}
 }
 
@@ -247,19 +300,32 @@ function updateUI(){
   wBadge.textContent=`WAVE ${wave}/5`;
 }
 
-function spawnEnemy(type,side,dm){
+function spawnEnemy(type,dm){
+  let ex, ey, sz=1, h=40, sp=70, cd=1.2;
+  // Penentuan lokasi spawn berdasarkan platform map
+  const spots = [
+    {x: 600, y: 640}, {x: 350, y: 440}, {x: 180, y: 260}, {x: 620, y: 260},
+    {x: 1100, y: 520}, {x: 1450, y: 580}, {x: 1350, y: 380},
+    {x: 1850, y: 520}, {x: 2100, y: 520}, {x: 1950, y: 320},
+    {x: 2550, y: 620}, {x: 2600, y: 840}
+  ];
+  const spot = spots[Math.floor(Math.random()*spots.length)];
+  ex = spot.x + (Math.random()-.5)*60;
+  ey = spot.y;
+
   if(type==='boss'){
-    const h=Math.round(5000*dm);
-    E.push({x:side,y:G,hp:h,max:h,sz:1.95,type:'boss',sp:58+level*8,cd:1.1,hit:0,vx:0,f:1,wind:0,shTimer:3,shActive:0});
+    ex = 2100; ey = 520;
+    const maxH=Math.round(5000*dm);
+    E.push({x:ex,y:ey,hp:maxH,max:maxH,sz:1.95,type:'boss',sp:58+level*8,cd:1.1,hit:0,vx:0,f:-1,wind:0,shTimer:3,shActive:0,w:85,h:130});
   } else if(type==='ninja'){
-    const h=Math.round(45*dm);
-    E.push({x:side,y:G,hp:h,max:h,sz:.9,type:'ninja',sp:110+level*10,cd:1.2,hit:0,vx:0,f:1,wind:0});
+    h=Math.round(45*dm);
+    E.push({x:ex,y:ey,hp:h,max:h,sz:.9,type:'ninja',sp:110+level*10,cd:1.2,hit:0,vx:0,f:-1,wind:0,w:30,h:55});
   } else if(type==='tank'){
-    const h=Math.round(115*dm);
-    E.push({x:side,y:G,hp:h,max:h,sz:1.3,type:'tank',sp:48+level*5,cd:1.4,hit:0,vx:0,f:1,wind:0});
+    h=Math.round(115*dm);
+    E.push({x:ex,y:ey,hp:h,max:h,sz:1.3,type:'tank',sp:48+level*5,cd:1.4,hit:0,vx:0,f:-1,wind:0,w:45,h:75});
   } else {
-    const h=Math.round(55*dm);
-    E.push({x:side,y:G,hp:h,max:h,sz:1,type:'normal',sp:75+Math.random()*35+level*8,cd:1.1+Math.random()*.5,hit:0,vx:0,f:1,wind:0});
+    h=Math.round(55*dm);
+    E.push({x:ex,y:ey,hp:h,max:h,sz:1,type:'normal',sp:75+Math.random()*35+level*8,cd:1.1+Math.random()*.5,hit:0,vx:0,f:-1,wind:0,w:32,h:60});
   }
 }
 
@@ -267,24 +333,23 @@ function next(){
   wave++;
   if(wave>5){level++;wave=1}
   const dm=DIFF_MULT[level]||1;
-  const sideAt=i=>i%2?W+45+i*52:-45-i*52;
 
   if(wave===1){
-    for(let i=0;i<10;i++)spawnEnemy('normal',sideAt(i),dm);
+    for(let i=0;i<10;i++)spawnEnemy('normal',dm);
   } else if(wave===2){
-    for(let i=0;i<10;i++)spawnEnemy('ninja',sideAt(i),dm);
+    for(let i=0;i<10;i++)spawnEnemy('ninja',dm);
   } else if(wave===3){
-    for(let i=0;i<10;i++)spawnEnemy('tank',sideAt(i),dm);
+    for(let i=0;i<10;i++)spawnEnemy('tank',dm);
   } else if(wave===4){
     const mix=['normal','ninja','tank'];
-    for(let i=0;i<12;i++)spawnEnemy(mix[i%3],sideAt(i),dm);
+    for(let i=0;i<12;i++)spawnEnemy(mix[i%3],dm);
   } else if(wave===5){
     bossAlert.textContent=`⚠️ LVL ${level} ${DIFF_NAME[level]} - BOSS DATANG! ⚠️`;
     bossAlert.style.display='block';
     setTimeout(()=>bossAlert.style.display='none',2400);
     const mix=['normal','ninja','tank'];
-    for(let i=0;i<8;i++)spawnEnemy(mix[i%3],sideAt(i),dm);
-    spawnEnemy('boss',W+120,dm);
+    for(let i=0;i<8;i++)spawnEnemy(mix[i%3],dm);
+    spawnEnemy('boss',dm);
   }
   updateUI();
 }
@@ -393,30 +458,102 @@ function skill(){
   for(const p of PROJ)if(Math.abs(p.x-P.x)<240)p.t=0;
 }
 
-function jump(){if(inGame&&!paused&&!over&&P.y>=G){P.vy=-620;dust(P.x,G,6);play('jump', 0.55)}}
-function dash(){if(inGame&&!paused&&!over&&P.dash<=-.6){P.dash=.18;P.inv=.3;dust(P.x,G,5,curSkin().body);play('dash', 0.75)}}
+function jump(){
+  if(!inGame||paused||over)return;
+  if(P.climbing){P.climbing=false;P.vy=-420;return}
+  let onGround = false;
+  for(const plat of platforms){
+    if(P.x+P.w/2 > plat.x && P.x-P.w/2 < plat.x+plat.w && Math.abs(P.y - plat.y) < 6 && P.vy >= 0){
+      onGround = true; break;
+    }
+  }
+  if(onGround){P.vy=-560;dust(P.x,P.y,6);play('jump', 0.55)}
+}
+
+function dash(){if(inGame&&!paused&&!over&&P.dash<=-.6){P.dash=.18;P.inv=.3;dust(P.x,P.y,5,curSkin().body);play('dash', 0.75)}}
 
 for(const[id,dn]of Object.entries({l:0,r:0,j:jump,d:dash,s:skill,a:slash})){
   const b=document.getElementById(id);
   b.onpointerdown=e=>{e.preventDefault();K[id]=1;dn&&dn()};
   b.onpointerup=b.onpointercancel=b.onpointerleave=()=>K[id]=0
 }
-const KB={ArrowLeft:'l',ArrowRight:'r'};
+const KB={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d'};
 onkeydown=e=>{if(KB[e.key])K[KB[e.key]]=1;if(!e.repeat){({j:slash,k:dash,l:skill,' ':jump}[e.key]||(()=>0))()}};
 onkeyup=e=>{K[KB[e.key]]=0};
+
+function checkLadder(){
+  for(const lad of ladders){
+    if(P.x > lad.x && P.x < lad.x+lad.w && P.y >= lad.y && P.y <= lad.y+lad.h) return lad;
+  }
+  return null;
+}
 
 function step(t){
   if(!inGame||over||paused)return;
   if(hitstop>0){hitstop-=t;return}
-  const m=(K.r|0)-(K.l|0);if(m)P.f=m;
-  if(m && P.y>=G && P.dash<=0){stepTimer-=t;if(stepTimer<=0){play('steps', 0.25);stepTimer=0.28}}else stepTimer=0;
-  if(P.dash>0&&Math.random()<.7)GHOST.push({x:P.x,y:P.y,f:P.f,t:.22});
-  P.x+=(P.dash>0?P.f*900:m*260)*t;P.x=Math.max(20,Math.min(W-20,P.x));
-  P.vy+=1700*t;P.y+=P.vy*t;
-  if(P.y>=G){if(wasAir){dust(P.x,G,7);wasAir=false}P.y=G;P.vy=0}else wasAir=true;
 
+  const lad = checkLadder();
+  if(lad){
+    if(K.u || (K.j && P.climbing)){P.climbing=true;P.vy=-180;P.y+=P.vy*t}
+    else if(K.d){P.climbing=true;P.vy=180;P.y+=P.vy*t}
+    else if(P.climbing){P.vy=0}
+  } else {
+    P.climbing = false;
+  }
+
+  const m=(K.r|0)-(K.l|0);
+  if(m){P.f=m;P.vx = (P.dash>0 ? P.f*850 : m*240)}
+  else {P.vx *= 0.75}
+
+  if(!P.climbing){
+    P.vy += 1500*t;
+    P.y += P.vy*t;
+  }
+  P.x += P.vx*t;
+
+  // Batas Peta
+  P.x = Math.max(20, Math.min(MAP_W-20, P.x));
+  P.y = Math.max(20, Math.min(MAP_H-30, P.y));
+
+  // Cek Pijakan Platform
+  let onPlat = false;
+  if(P.vy >= 0 && !P.climbing){
+    for(const plat of platforms){
+      if(P.x+P.w/2 > plat.x && P.x-P.w/2 < plat.x+plat.w){
+        if(P.y <= plat.y && P.y + P.vy*t + 1 >= plat.y){
+          P.y = plat.y;
+          P.vy = 0;
+          onPlat = true;
+          if(wasAir){dust(P.x,P.y,7);wasAir=false}
+          break;
+        }
+      }
+    }
+  }
+  if(!onPlat && P.vy!==0) wasAir = true;
+
+  // Cek Jebakan Duri
+  for(const spk of spikes){
+    if(P.x+10 > spk.x && P.x-10 < spk.x+spk.w && P.y+2 >= spk.y && P.y-20 <= spk.y+spk.h){
+      P.hp -= 15 + level*4;
+      P.vy = -350;
+      P.vx = P.f*-250;
+      P.inv = .4;
+      shake = 14;
+      play('hit', 0.8);
+      updateUI();
+    }
+  }
+
+  // Kamera smooth follow MC
+  const targetCamX = Math.max(0, Math.min(MAP_W - W, P.x - W/2));
+  const targetCamY = Math.max(0, Math.min(MAP_H - H, P.y - H/2 - 40));
+  camX += (targetCamX - camX) * 0.12;
+  camY += (targetCamY - camY) * 0.12;
+
+  // Syal
   if(SCARF.length){
-    SCARF[0].x=P.x-P.f*4;SCARF[0].y=P.y-52;
+    SCARF[0].x=P.x-P.f*4;SCARF[0].y=P.y-48;
     for(let i=1;i<SCARF.length;i++){
       SCARF[i].x+=(SCARF[i-1].x-P.f*7-SCARF[i].x)*12*t;
       SCARF[i].y+=(SCARF[i-1].y+Math.sin(performance.now()/80+i)*3-SCARF[i].y)*12*t;
@@ -427,6 +564,7 @@ function step(t){
   bDash.classList.toggle('cd',P.dash>-.6);
   bSk.classList.toggle('cd',P.sk>0);
 
+  // Pergerakan Musuh
   for(const e of E){
     e.hit-=t;e.cd-=t;e.x+=e.vx*t;e.vx*=.86;const dx=P.x-e.x;
     if(e.type==='boss'){
@@ -446,7 +584,7 @@ function step(t){
       }
     } else {
       const near=Math.abs(dx)<50*e.sz;
-      if(e.wind>0){e.wind-=t;if(e.wind<=0&&near&&P.inv<=0&&P.y>G-70){P.hp-=(7+level*3)*(e.type=='boss'?1.6:e.sz);P.inv=.5;combo=0;shake=12;hitstop=.04;play('hit',0.7);updateUI()}}
+      if(e.wind>0){e.wind-=t;if(e.wind<=0&&near&&P.inv<=0&&Math.abs(P.y-e.y)<50){P.hp-=(7+level*3)*(e.type=='boss'?1.6:e.sz);P.inv=.5;combo=0;shake=12;hitstop=.04;play('hit',0.7);updateUI()}}
       else if(e.hit<=0){e.f=Math.sign(dx)||1;if(!near)e.x+=e.f*e.sp*t;else if(e.cd<=0){e.wind=e.type=='tank'?.55:.45;e.cd=e.type=='tank'?1.8:1.4}}
     }
   }
@@ -480,11 +618,8 @@ function step(t){
   for(const g of GHOST)g.t-=t;GHOST=GHOST.filter(g=>g.t>0);
   for(const d of DMG){d.t-=t;d.y-=55*t}DMG=DMG.filter(d=>d.t>0);
 
-  if(P.hp<=0){
-    over=true;best=Math.max(best,score);try{localStorage.setItem('sb',best)}catch(e){}
-    document.getElementById('over-stats').innerHTML=`Level ${level} (${DIFF_NAME[level]}) - Wave ${wave}/5<br>Skor Akhir: <b>${score}</b> | Rekor: <b>${best}</b>`;
-    mOver.style.display='flex';syncBgm();
-  } else if(!E.length){
+  // Cek Pintu Keluar di Ujung Kanan (Cahaya Keluar Gua)
+  if(P.x > 2950 && E.length === 0){
     if(level===3 && wave===5){
       over=true;best=Math.max(best,score);try{localStorage.setItem('sb',best)}catch(e){}
       document.getElementById('win-stats').innerHTML=`Skor Akhir: <b>${score}</b><br>Rekor Terbaik: <b>${best}</b>`;
@@ -493,6 +628,12 @@ function step(t){
       openOption(true,false);
     }
   }
+
+  if(P.hp<=0){
+    over=true;best=Math.max(best,score);try{localStorage.setItem('sb',best)}catch(e){}
+    document.getElementById('over-stats').innerHTML=`Level ${level} (${DIFF_NAME[level]}) - Wave ${wave}/5<br>Skor Akhir: <b>${score}</b> | Rekor: <b>${best}</b>`;
+    mOver.style.display='flex';syncBgm();
+  }
 }
 
 function line(...p){x.beginPath();x.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)x.lineTo(p[i],p[i+1]);x.stroke()}
@@ -500,14 +641,14 @@ function line(...p){x.beginPath();x.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=
 function man(o,col,sz,atk,alpha=1,bladeCol='#e8f6ff'){
   const key=o===P?'mc':(o.type||'normal');
   const hasImg=CHAR_READY[key] && CHAR_PNG[key].complete && CHAR_PNG[key].naturalWidth>0;
-  const moving=o===P?(K.r||K.l)&&P.y>=G&&P.dash<=0:Math.abs(o.vx)<20&&!o.wind;
+  const moving=o===P?(K.r||K.l)&&P.vy===0&&P.dash<=0:Math.abs(o.vx)<20&&!o.wind;
   const bob=moving?Math.abs(Math.sin(performance.now()/90+o.x/30))*5:0;
 
   if(hasImg){
     const img=CHAR_PNG[key];
     const targetH=82*sz;
     const targetW=targetH*(img.naturalWidth/img.naturalHeight);
-    x.save();x.globalAlpha=alpha;x.translate(o.x,o.y-bob);x.scale(o.f,1);
+    x.save();x.globalAlpha=alpha;x.translate(o.x-camX,o.y-camY-bob);x.scale(o.f,1);
     if(o===P&&P.dash>0)x.rotate(0.28);
     else if(atk>0)x.rotate(0.14);
     else if(o.hit>0)x.rotate(-0.18);
@@ -526,7 +667,7 @@ function man(o,col,sz,atk,alpha=1,bladeCol='#e8f6ff'){
   }
 
   const w=Math.sin(performance.now()/90+o.x/30)*12;
-  x.save();x.globalAlpha=alpha;x.translate(o.x,o.y);x.scale(o.f*sz,sz);x.strokeStyle=col;x.lineWidth=o.type=='tank'?7:5;x.lineCap='round';
+  x.save();x.globalAlpha=alpha;x.translate(o.x-camX,o.y-camY);x.scale(o.f*sz,sz);x.strokeStyle=col;x.lineWidth=o.type=='tank'?7:5;x.lineCap='round';
   x.beginPath();x.arc(0,-66,11,0,7);x.stroke();line(0,-55,0,-28);line(-12-w/2,0,0,-28,12+w/2,0);line(0,-48,-16,-34);
   const hx=atk>0?26:16,hy=atk>0?-46:-34;line(0,-48,hx,hy);
   if(o.type=='tank'){x.strokeStyle='#ffb13b';x.lineWidth=6;line(22,-58,22,-18)}
@@ -541,39 +682,64 @@ function man(o,col,sz,atk,alpha=1,bladeCol='#e8f6ff'){
   x.restore()
 }
 
-function drawMountains(shift,col,baseY,amp){
-  x.fillStyle=col;x.beginPath();x.moveTo(-20,H);
-  for(let i=-40;i<=W+80;i+=90){const h=Math.sin((i+shift)*.008)*amp+Math.cos((i+shift)*.017)*(amp*.5);x.lineTo(i,baseY-h)}
-  x.lineTo(W+40,H);x.closePath();x.fill()
-}
-
 let last=0;
 function loop(now){
   const t=Math.min(.033,(now-last)/1000);last=now;step(t);
-  const px=P?P.x:W/2;
-  x.save();
-  const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0e071a');g.addColorStop(.7,'#4a1838');g.addColorStop(1,'#822b42');
-  x.fillStyle=g;x.fillRect(0,0,W,H);
-
-  const mx=W*.75-(px-W/2)*.03,my=H*.25;
-  const mg=x.createRadialGradient(mx,my,18,mx,my,95);
-  mg.addColorStop(0,'#ffd27a88');mg.addColorStop(1,'#ffd27a00');
-  x.fillStyle=mg;x.beginPath();x.arc(mx,my,95,0,7);x.fill();
-  x.fillStyle='#ffe2a8';x.beginPath();x.arc(mx,my,36,0,7);x.fill();
-
-  drawMountains(px*.08,'#261029',G-30,55);
-  drawMountains(px*.2+200,'#170a1c',G-10,32);
+  
+  // Render Background Map
+  if(mapBg.complete && mapBg.naturalWidth > 0){
+    x.drawImage(mapBg, -camX, -camY, MAP_W, MAP_H);
+  } else {
+    // Fallback Background Gua Cyberpunk
+    x.fillStyle='#0c0615'; x.fillRect(0,0,W,H);
+    x.strokeStyle='#231238'; x.lineWidth=4;
+    for(let i=0;i<MAP_W;i+=160){
+      x.strokeRect(i-camX, 0-camY, 160, MAP_H);
+    }
+  }
 
   if(shake>.5){x.translate(Math.random()*shake-shake/2,Math.random()*shake-shake/2);shake*=.84}
-  x.fillStyle='#09050e';x.fillRect(-20,G+3,W+40,H);
-  x.fillStyle='#ffb13b44';x.fillRect(-20,G+3,W+40,2);
+
+  // Render Platform & Ladder (untuk collision visual)
+  for(const plat of platforms){
+    x.fillStyle = plat.type==='solid' ? '#1c1228dd' : '#321c4edd';
+    x.fillRect(plat.x-camX, plat.y-camY, plat.w, plat.h);
+    x.strokeStyle = '#ffb13b77'; x.lineWidth = 2;
+    x.strokeRect(plat.x-camX, plat.y-camY, plat.w, 3);
+  }
+  for(const lad of ladders){
+    x.fillStyle = '#ffb13b44';
+    x.fillRect(lad.x-camX, lad.y-camY, lad.w, lad.h);
+    x.strokeStyle = '#ffb13b88'; x.lineWidth = 1.5;
+    for(let ly=lad.y; ly<lad.y+lad.h; ly+=16){
+      line(lad.x-camX, ly-camY, lad.x+lad.w-camX, ly-camY);
+    }
+  }
+
+  // Render Cahaya Pintu Keluar di Ujung Kanan
+  const exitX = 2950;
+  const exitG = x.createLinearGradient(exitX-camX, 0, exitX+250-camX, 0);
+  exitG.addColorStop(0, '#ffe23b00');
+  exitG.addColorStop(0.5, '#ffd27a66');
+  exitG.addColorStop(1, '#ffffffdd');
+  x.fillStyle = exitG;
+  x.fillRect(exitX-camX, 100-camY, 250, 740);
+
+  // Efek Sinar Cahaya Keluar Gua
+  x.fillStyle = '#ffffff1a';
+  x.beginPath();
+  x.moveTo(exitX-100-camX, 100-camY);
+  x.lineTo(exitX+250-camX, 100-camY);
+  x.lineTo(exitX+250-camX, 840-camY);
+  x.lineTo(exitX-camX, 840-camY);
+  x.fill();
 
   if(inGame && P){
     const sk=curSkin();
     if(SCARF.length>1 && !CHAR_READY.mc){
       x.strokeStyle=sk.scarf;x.lineWidth=6;x.lineCap='round';x.lineJoin='round';
-      x.beginPath();x.moveTo(SCARF[0].x,SCARF[0].y);
-      for(let i=1;i<SCARF.length;i++)x.lineTo(SCARF[i].x,SCARF[i].y);
+      x.beginPath();x.moveTo(SCARF[0].x-camX,SCARF[0].y-camY);
+      for(let i=1;i<SCARF.length;i++)x.lineTo(SCARF[i].x-camX,SCARF[i].y-camY);
       x.stroke();
     }
     for(const g of GHOST)man(g,sk.body,1,0,g.t*2.2,sk.blade);
@@ -582,30 +748,30 @@ function loop(now){
       man(e,e.hit>0?'#fff':e.wind>0?'#ffe23b':baseCol,e.sz,e.wind>0&&e.wind<.12?1:0);
       if(e.type==='boss' && e.shActive>0){
         x.strokeStyle='#3ee6ffcc';x.fillStyle='#3ee6ff22';x.lineWidth=5;
-        x.beginPath();x.arc(e.x,e.y-75,88,0,7);x.fill();x.stroke();
+        x.beginPath();x.arc(e.x-camX,e.y-camY-75,88,0,7);x.fill();x.stroke();
       }
       const bw=e.type==='boss'?90:50;
-      x.fillStyle='#000a';x.fillRect(e.x-bw/2,e.y-92*e.sz,bw,e.type==='boss'?8:5);
+      x.fillStyle='#000a';x.fillRect(e.x-bw/2-camX,e.y-camY-92*e.sz,bw,e.type==='boss'?8:5);
       x.fillStyle=e.type==='boss' && e.shActive>0?'#3ee6ff':baseCol;
-      x.fillRect(e.x-bw/2,e.y-92*e.sz,Math.max(0,bw*e.hp/e.max),e.type==='boss'?8:5)
+      x.fillRect(e.x-bw/2-camX,e.y-camY-92*e.sz,Math.max(0,bw*e.hp/e.max),e.type==='boss'?8:5)
     }
     for(const p of PROJ){
-      x.save();x.translate(p.x,p.y);x.rotate(now/45);
+      x.save();x.translate(p.x-camX,p.y-camY);x.rotate(now/45);
       x.fillStyle='#e8f6ff';x.fillRect(-8,-2,16,4);x.fillRect(-2,-8,4,16);x.restore();
     }
     for(const co of COINS){
-      x.fillStyle='#ffe23b';x.beginPath();x.arc(co.x,co.y,6,0,7);x.fill();
+      x.fillStyle='#ffe23b';x.beginPath();x.arc(co.x-camX,co.y-camY,6,0,7);x.fill();
       x.strokeStyle='#ffb13b';x.lineWidth=2;x.stroke();
     }
     man(P,P.inv>0?'#fff':sk.body,1,P.atk,1,sk.blade);
 
     for(const f of FX){
-      if(f.ring){x.strokeStyle=sk.scarf;x.lineWidth=10;x.globalAlpha=f.t*2.5;x.beginPath();x.arc(f.x,f.y,(.4-f.t)*600,0,7);x.stroke();x.globalAlpha=1}
-      else{x.fillStyle=f.col||'#ffb13b';x.globalAlpha=Math.min(1,f.t*3);x.fillRect(f.x,f.y,f.sz||4,f.sz||4);x.globalAlpha=1}
+      if(f.ring){x.strokeStyle=sk.scarf;x.lineWidth=10;x.globalAlpha=f.t*2.5;x.beginPath();x.arc(f.x-camX,f.y-camY,(.4-f.t)*600,0,7);x.stroke();x.globalAlpha=1}
+      else{x.fillStyle=f.col||'#ffb13b';x.globalAlpha=Math.min(1,f.t*3);x.fillRect(f.x-camX,f.y-camY,f.sz||4,f.sz||4);x.globalAlpha=1}
     }
     for(const d of DMG){
       x.fillStyle=d.col;x.globalAlpha=Math.min(1,d.t*2);x.textAlign='center';
-      x.font=`bold ${d.big?20:15}px sans-serif`;x.fillText(d.txt,d.x,d.y);x.globalAlpha=1
+      x.font=`bold ${d.big?20:15}px sans-serif`;x.fillText(d.txt,d.x-camX,d.y-camY);x.globalAlpha=1
     }
     x.textAlign='left';x.restore();
 
