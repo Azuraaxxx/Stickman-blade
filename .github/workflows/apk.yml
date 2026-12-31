@@ -11,11 +11,11 @@ jobs:
         with: {gradle-version: '8.7'}
       - name: Susun proyek Android
         run: |
-       mkdir -p app/src/main/assets app/src/main/java/com/stickman/blade
-       cp index.html app/src/main/assets/        cp *.png app/src/main/assets/
-       cp *.jpg app/src/main/assets/
-       cp sfx_*.mp3 app/src/main/assets/
-       cp bgm.mp3 app/src/main/assets/
+          mkdir -p app/src/main/assets app/src/main/java/com/stickman/blade
+          cp index.html app/src/main/assets/        cp *.png app/src/main/assets/
+          cp *.jpg app/src/main/assets/
+          cp sfx_*.mp3 app/src/main/assets/
+          cp bgm.mp3 app/src/main/assets/
           cat > settings.gradle <<'X'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
